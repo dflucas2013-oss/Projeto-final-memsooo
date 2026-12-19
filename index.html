@@ -1,0 +1,144 @@
+
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PyRun</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<header>
+    <h1>{{ nome }}</h1>
+    <p>Versão {{ versao }}</p>
+</header>
+
+<main>
+    <section class="ed">
+        <div class="top">
+            <h2>Editor Python</h2>
+            <span>Python</span>
+        </div>
+
+        <div class="cod">
+            <div class="num" id="num">1</div>
+            <textarea id="cod" spellcheck="false" placeholder="Digite seu código..."></textarea>
+        </div>
+
+        <button id="btn" onclick="executar()">▶ Executar</button>
+    </section>
+
+    <section class="con">
+        <h2>Terminal</h2>
+        <pre id="terminal">Resultado...</pre>
+
+        <form id="form" onsubmit="enviar(event)" style="display:none">
+            <input id="resposta" autocomplete="off" placeholder="Digite sua resposta...">
+            <button type="submit">Enviar</button>
+        </form>
+    </section>
+</main>
+
+<footer>
+    PyRun
+</footer>
+
+<script>
+
+const cod = document.getElementById("cod");
+const num = document.getElementById("num");
+const terminal = document.getElementById("terminal");
+const form = document.getElementById("form");
+const resposta = document.getElementById("resposta");
+
+let id = "";
+let rodando = false;
+let esperando = false;
+
+function linhas() {
+    let n = cod.value.split("\n").length;
+    num.innerHTML = Array.from({length: n}, (_, i) => i + 1).join("<br>");
+}
+
+cod.addEventListener("input", linhas);
+
+cod.addEventListener("scroll", () => {
+    num.scrollTop = cod.scrollTop;
+});
+
+async function executar() {
+    if (rodando) return;
+
+    id = crypto.randomUUID();
+    rodando = true;
+    esperando = false;
+
+    terminal.textContent = "";
+    form.style.display = "none";
+
+    await fetch("/executar", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            id: id,
+            codigo: cod.value
+        })
+    });
+
+    acompanhar();
+}
+
+async function acompanhar() {
+    while (rodando) {
+        const r = await fetch("/saida?id=" + id);
+        const d = await r.json();
+
+        terminal.textContent += d.texto;
+        terminal.scrollTop = terminal.scrollHeight;
+
+        if (d.esperando) {
+            esperando = true;
+            form.style.display = "flex";
+            resposta.focus();
+        } else {
+            esperando = false;
+            form.style.display = "none";
+        }
+
+        if (!d.ativo) {
+            rodando = false;
+            form.style.display = "none";
+        }
+
+        await new Promise(r => setTimeout(r, 100));
+    }
+}
+
+async function enviar(event) {
+    event.preventDefault();
+
+    const valor = resposta.value;
+    resposta.value = "";
+
+    terminal.textContent += valor + "\n";
+    terminal.scrollTop = terminal.scrollHeight;
+    form.style.display = "none";
+
+    await fetch("/entrada", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            id: id,
+            valor: valor
+        })
+    });
+}
+
+linhas();
+
+</script>
+
+</body>
+</html>
